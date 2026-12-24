@@ -22,8 +22,8 @@ export const WEAPONS = {
   cannon: {
     id: 'cannon', name: '눈꽃대포', icon: '🎆', price: 1500, tier: 4,
     tag: '누르면 연사', desc: '꾹 누르면 오너먼트 탄을 쏟아내요. 다섯 번째 탄은 폭발탄!',
-    special: '폭죽 융단폭격', dmg: 38, wind: 0.02, recover: 0.105, reach: 99,
-    mode: 'shoot', launch: 30, push: 2.5, radius: 1.4, weight: 0.3, auto: true,
+    special: '폭죽 융단폭격', dmg: 24, wind: 0.02, recover: 0.12, reach: 99,
+    mode: 'shoot', launch: 30, push: 2.5, radius: 1.2, weight: 0.3, auto: true,
   },
   sled: {
     id: 'sled', name: '루돌프 썰매', icon: '🛷', price: 3400, tier: 5,
@@ -67,7 +67,7 @@ const boss = (name, hp, coins, mat, scale, hat, opt = {}) => ({ name, hp, coins,
 
 export const STAGES = [
   {
-    id: 0, name: '우리 집 앞마당', sub: '트리를 치면 눈이 와르르!', hp: 1, coin: 1, friction: 1, gravity: 1, par: 45, comboGoal: 15,
+    id: 0, name: '우리 집 앞마당', sub: '트리를 치면 눈이 와르르!', hp: 1, coin: 1, friction: 1, gravity: 1, par: 45, comboGoal: 15, lob: 9,
     waves: [
       { f: 'trio', mix: { kid: 3 } },
       { f: 'pins', mix: { kid: 4, normal: 2 } },
@@ -76,7 +76,7 @@ export const STAGES = [
     ], props: ['tree', 'tree'],
   },
   {
-    id: 1, name: '크리스마스 마켓', sub: '매달린 대형 오너먼트를 날려 보세요', hp: 1.35, coin: 1.45, friction: 1, gravity: 1, par: 55, comboGoal: 25,
+    id: 1, name: '크리스마스 마켓', sub: '매달린 대형 오너먼트를 날려 보세요', hp: 1.35, coin: 1.45, friction: 1, gravity: 1, par: 55, comboGoal: 25, lob: 7.5,
     waves: [
       { f: 'rows', mix: { normal: 6 } },
       { f: 'pins', mix: { normal: 6, bomb: 2, kid: 2 } },
@@ -86,7 +86,7 @@ export const STAGES = [
     ], props: ['wrecker'],
   },
   {
-    id: 2, name: '얼어붙은 호수', sub: '얼음 위에선 뭐든 끝까지 미끄러져요', hp: 1.9, coin: 2.1, friction: 0.1, gravity: 1, par: 65, comboGoal: 30,
+    id: 2, name: '얼어붙은 호수', sub: '얼음 위에선 뭐든 끝까지 미끄러져요', hp: 1.9, coin: 2.1, friction: 0.1, gravity: 1, par: 65, comboGoal: 30, lob: 7,
     waves: [
       { f: 'pins', mix: { normal: 6, ice: 2 } },
       { f: 'rows', mix: { ice: 3, normal: 5, kid: 3 } },
@@ -96,7 +96,7 @@ export const STAGES = [
     ], props: ['pillar', 'pillar', 'pillar'],
   },
   {
-    id: 3, name: '산타의 선물 공장', sub: '빨간 폭발 상자를 노리세요', hp: 2.7, coin: 3, friction: 0.8, gravity: 1, par: 66, comboGoal: 35,
+    id: 3, name: '산타의 선물 공장', sub: '빨간 폭발 상자를 노리세요', hp: 2.7, coin: 3, friction: 0.8, gravity: 1, par: 66, comboGoal: 35, lob: 6.5,
     waves: [
       { f: 'rows', mix: { normal: 7, bomb: 3 } },
       { f: 'circle', mix: { ice: 4, tall: 4, kid: 4 }, gift: 1 },
@@ -106,7 +106,7 @@ export const STAGES = [
     ], props: ['tnt', 'tnt', 'tnt', 'tnt'],
   },
   {
-    id: 4, name: '눈사태 산꼭대기', sub: '종을 울리면 눈사태가 쏟아져요', hp: 3.9, coin: 4.4, friction: 0.7, gravity: 1, par: 60, comboGoal: 40,
+    id: 4, name: '눈사태 산꼭대기', sub: '종을 울리면 눈사태가 쏟아져요', hp: 3.9, coin: 4.4, friction: 0.7, gravity: 1, par: 60, comboGoal: 40, lob: 6,
     waves: [
       { f: 'rows', mix: { tall: 6, ice: 4 } },
       { f: 'pins', mix: { ice: 7, bomb: 4, normal: 3 }, gift: 1 },
@@ -116,7 +116,7 @@ export const STAGES = [
     ], props: ['bell'],
   },
   {
-    id: 5, name: '스노우볼 속 세계', sub: '중력이 약한 비밀의 밤', hidden: true, hp: 5, coin: 5.5, friction: 0.5, gravity: 0.3, par: 55, comboGoal: 35,
+    id: 5, name: '스노우볼 속 세계', sub: '중력이 약한 비밀의 밤', hidden: true, hp: 5, coin: 5.5, friction: 0.5, gravity: 0.3, par: 55, comboGoal: 35, lob: 6,
     waves: [
       { f: 'circle', mix: { normal: 8, gift: 2 } },
       { f: 'pins', mix: { ice: 6, bomb: 6, gift: 2 } },
@@ -126,7 +126,7 @@ export const STAGES = [
   },
 ];
 
-export const RUSH = { duration: 60, startHp: 1, friction: 0.8, gravity: 1, props: ['tnt', 'tnt', 'tree'] };
+export const RUSH = { duration: 60, lob: 8, startHp: 1, friction: 0.8, gravity: 1, props: ['tnt', 'tnt', 'tree'] };
 
 export const CHARGE = { full: 0.55, perfectFrom: 0.5, perfectTo: 0.74, mult: 2.3, perfectMult: 1.5 };
 export const COMBO_TIME = 3.2;

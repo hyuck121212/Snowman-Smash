@@ -38,6 +38,7 @@ export class World {
     b.on = true; b.id = UID++; b.type = type; b.x = x; b.y = y; b.z = z; b.r = r; b.vx = b.vy = b.vz = 0; b.wx = b.wy = b.wz = 0;
     b.qx = b.qy = b.qz = 0; b.qw = 1; b.m = r * r * r * 60; b.rest = 0.2; b.age = 0; b.life = 7; b.sleep = false; b.still = 0; b.mat = 0; b.v = 0; b.s = 1;
     b.sm = null; b.bi = 0; b.chain = 0; b.gen = 0; b.pow = 1; b.hits = 0; b.seed = this.rng(); b.heavy = false; b.air = true; b.g = 1; b.fuse = 0; b.landed = false;
+    b.seen = b.only = b.from = b.weapon = b.prop = b.hitS = null; b.small = b.once = b.roll = b.lit = b.big = b.crit = false; b.dmgv = 0; // 재활용한 몸체에 예전 역할이 남지 않게
     if (props) for (const k in props) b[k] = props[k];
     this.active.push(b); return b;
   }
@@ -147,7 +148,7 @@ export class World {
       const sp2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz; if (sp2 < 1.2) continue;
       if (b.type === T.ACC || b.type === T.SNOWBALL) continue;
       for (const s of this.snowmen) {
-        if (s.gone || s.grow < 0.6) continue;
+        if (s.gone || s.grow < 0.6 || (b.only && b.only !== s && !b.only.gone && s.z > b.only.z + 0.4)) continue; // 겨눈 눈사람이 있으면 앞사람 사이로 지나간다
         const dx = b.x - s.x, dz = b.z - s.z, rr = s.reach + b.r; if (dx * dx + dz * dz > rr * rr || b.y - b.r > s.height + s.y) continue;
         for (let k = 0; k < s.balls.length; k++) {
           const o = s.balls[k]; if (!o.on) continue;
@@ -223,8 +224,8 @@ export class World {
   }
 
   stepPendulum(p, dt) {
-    const k = 19 / p.len; p.avx += (-p.ax * k - p.avx * 0.22) * dt; p.avz += (-p.az * k - p.avz * 0.22) * dt; p.ax += p.avx * dt; p.az += p.avz * dt;
-    const px = p.x, pz = p.z, py = p.y; p.x = p.cx + Math.sin(p.ax) * p.len; p.z = p.cz + Math.sin(p.az) * p.len; p.y = p.top - Math.cos(Math.min(1.5, Math.hypot(p.ax, p.az))) * p.len;
+    const k = 19 / p.len; const dm = p.goal ? 0.05 : 0.75; if (p.goal && (p.gt -= dt) <= 0) this.onPendNext?.(p); p.avx += (-p.ax * k - p.avx * dm) * dt; p.avz += (-p.az * k - p.avz * dm) * dt; p.ax += p.avx * dt; p.az += p.avz * dt;
+    const px = p.x, pz = p.z, py = p.y; p.x = p.cx + Math.sin(p.ax) * p.len; p.z = p.cz + Math.sin(p.az) * p.len; p.y = p.top - p.len + (1 - Math.cos(Math.min(1.5, Math.hypot(p.ax, p.az)))) * p.len * 0.18; // 실제 진자처럼 높이 솟으면 눈사람 머리 위로 지나가 버려서, 낮게 훑도록 눌러 준다
     p.vx = (p.x - px) / dt; p.vy = (p.y - py) / dt; p.vz = (p.z - pz) / dt; const sp = Math.hypot(p.vx, p.vz); if (sp < 2) return;
     for (const s of this.snowmen) {
       if (s.gone) continue; for (let k2 = 0; k2 < s.balls.length; k2++) { const o = s.balls[k2]; if (!o.on) continue; const ex = o.x - p.x, ey = o.y - p.y, ez = o.z - p.z; if (ex * ex + ey * ey + ez * ez < (o.r + p.r) ** 2) { this.onPendHit?.(p, s, k2, sp); break; } }

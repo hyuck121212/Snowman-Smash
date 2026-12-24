@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/world.test.mjs tests/game.test.mjs tests/save.test.mjs"
+    "test": "node --test tests/world.test.mjs tests/game.test.mjs tests/save.test.mjs tests/new.test.mjs"
   },
   "dependencies": {
     "@fontsource/jua": "^5.3.1",

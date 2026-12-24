@@ -9,7 +9,7 @@ import { CHARGE, WEAPONS } from '../src/config.js';
 export function play({ stage = 0, rush = false, save = freshSave(), weapon = 'kick', skill = 0.5, seed = 1, halfW = 5.6, fps = 60, maxT = 300, props = true, onFrame }) {
   const rng = makeRng(seed), brain = makeRng(seed + 99); const g = new Game({ stage, rush, save, rng, halfW }); save.owned[weapon] = true; g.setWeapon(weapon); const dt = 1 / fps; let t = 0, wait = 0.6, hold = 0; const ev = {}; let maxBodies = 0;
   while (g.state === 'play' && t < maxT) {
-    const p = g.player; wait -= dt;
+    const p = g.player; wait -= dt; const m = g.incoming(); if (p.guard) { if (!m || m.t > 0.6) g.guard(false); } else if (m && m.t < 0.4 && m.t > 0.02 && !m.b.seen) { m.b.seen = true; if (brain() < 0.25 + skill * 0.6) g.guard(true); }
     if (p.state === 'charge' && p.holding) { hold -= dt; if (hold <= 0) g.release(); }
     else if (wait <= 0) {
       if (g.special >= 100 && brain() < 0.5 && g.useSpecial()) wait = 1;

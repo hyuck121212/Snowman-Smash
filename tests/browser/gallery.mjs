@@ -1,0 +1,9 @@
+// 눈사람 모습 확인용: 종류별로 가까이 세워 놓고 온전한 모습 / 금 간 모습 / 부서진 순간 / 던지기 예고 / 막기 / 좌우 시점을 찍는다
+import { open } from './harness.mjs'; const g = await open({ save: { v: 1, coins: 0, owned: { kick: true }, cleared: 3, plays: 3, tut: 9, story: 1, guardTut: 1 } }), p = g.p;
+try {
+  await p.evaluate(() => { __app.begin({ stage: 0 }); const G = __app.game; G.wave = 1; G.waveT = -1; G.props.length = 0; G.lobT = 99; ['kid', 'normal', 'tall', 'ice', 'gift', 'bomb'].forEach((t, i) => { const s = G.makeSnowman(t, (i - 2.5) * 1.5, 1.6 - Math.abs(i - 2.5) * 0.2); s.grow = 1; s.hop = 0; s.weak = -1; s.stay = 1; }); G.keepInView = () => {}; });
+  await g.wait(1500); await g.shot('g1'); await p.evaluate(() => { for (const s of __app.game.world.snowmen) s.balls.forEach((o, i) => { o.dmg = 0.35 + i * 0.2; o.hx = 0.2; o.hz = 0.9; }); }); await g.wait(120); await g.shot('g2');
+  await p.evaluate(() => { const G = __app.game; for (const s of G.world.snowmen) s.balls.forEach((o) => (o.dmg = 0)); const s = G.world.snowmen[1]; s.wind = 1; s.hand = 1; G.lobber = s; }); await g.wait(560); await g.shot('g3'); await g.wait(850); await p.evaluate(() => __app.game.guard(true)); await g.wait(260); await g.shot('g4'); await g.wait(500); await p.evaluate(() => __app.game.guard(false));
+  await p.evaluate(() => { const G = __app.game; G.world.snowmen.forEach((s, i) => { if (i === 1 || i === 3) G.damage(s, 1, G.ctx({ dmg: 999, speed: 7 })); }); }); await g.wait(130); await g.shot('g5'); await g.wait(900); await g.shot('g6');
+  await p.evaluate(() => { __app.begin({ stage: 1 }); }); await g.wait(2200); await p.evaluate(() => __app.game.turn(-1)); await g.wait(700); await g.shot('g7'); await p.evaluate(() => { __app.game.turn(1); __app.game.turn(1); }); await g.wait(800); await g.shot('g8');
+} finally { console.log('오류', g.errs.slice(0, 5), await p.evaluate(() => __app.view.r.info.render.triangles)); await g.close(); }
