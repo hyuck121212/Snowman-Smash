@@ -7,7 +7,7 @@
 
 **바로 플레이:** https://hyuck121212.github.io/Snowman-Smash/
 
-[데모 영상 (54초, 소리 포함)](docs/demo.mp4)
+[데모 영상 (57초, 소리 포함)](docs/demo.mp4)
 
 ![표지](public/cover.jpg)
 
