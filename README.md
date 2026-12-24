@@ -3,7 +3,7 @@
 차고, 휘두르고, 내리찍어 크리스마스 눈사람을 와르르 무너뜨리는 1인칭 물리 파괴 게임입니다.
 설치나 로그인 없이 링크만 열면 PC와 휴대폰에서 바로 할 수 있습니다.
 
-**플레이 주소(GitHub Pages를 켠 뒤):** https://hyuck121212.github.io/Snowman-Smash/
+**바로 플레이:** https://hyuck121212.github.io/Snowman-Smash/
 
 [데모 영상 (54초, 소리 포함)](docs/demo.mp4)
 
@@ -45,7 +45,7 @@ npm run build    # dist/ 생성
 ## 배포
 
 `main`에 푸시하면 `.github/workflows/deploy.yml`이 테스트 → 빌드 → GitHub Pages 배포를 합니다.
-처음 한 번 저장소 **Settings → Pages → Source**를 **GitHub Actions**로 바꿔야 합니다. 무료 요금제에서는 저장소가 공개(public)여야 Pages를 쓸 수 있습니다. 켠 뒤 **Actions → GitHub Pages 배포 → Run workflow**를 한 번 누르면 배포됩니다(Pages를 켜기 전의 푸시는 테스트와 빌드만 합니다).
+Pages는 이미 켜져 있습니다(Source: GitHub Actions). 다른 저장소로 복사했다면 **Settings → Pages → Source**를 **GitHub Actions**로 바꾸고 **Actions → GitHub Pages 배포 → Run workflow**를 한 번 누르세요.
 
 ## 소리·글꼴·라이브러리
 
