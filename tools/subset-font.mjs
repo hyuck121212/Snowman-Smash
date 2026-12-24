@@ -1,0 +1,5 @@
+// 게임에 쓰인 글자만 모아 폰트를 한 파일로 줄인다: node tools/subset-font.mjs <subset-font 모듈 경로>
+import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const subset = (await import(pathToFileURL(process.argv[2]).href)).default; const chars = new Set('0123456789 !?.,:%×+-/()~ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz★☆·…→“”\'"#&');
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((f) => { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(js|html)$/.test(f.name)) for (const c of fs.readFileSync(p, 'utf8')) if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(c)) chars.add(c); }); walk('src'); for (const c of fs.readFileSync('index.html', 'utf8')) if (/[가-힣]/.test(c)) chars.add(c);
+const src = fs.readFileSync('node_modules/@fontsource/jua/files/jua-korean-400-normal.woff2'); const out = await subset(src, [...chars].join(''), { targetFormat: 'woff2' }); fs.writeFileSync('src/assets/jua-subset.woff2', out); console.log('글자', chars.size, '크기', (out.length / 1024).toFixed(1) + 'KB');

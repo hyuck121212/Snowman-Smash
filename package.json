@@ -1,0 +1,21 @@
+{
+  "name": "snowman-smash",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "눈사람 스매시 — 크리스마스 3D 물리 파괴 게임",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/world.test.mjs tests/game.test.mjs tests/save.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/jua": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}

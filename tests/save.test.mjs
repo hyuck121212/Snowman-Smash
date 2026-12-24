@@ -1,0 +1,6 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { loadSave, writeSave, freshSave } from '../src/save.js'; import { play } from './bot.mjs';
+const store = (v) => ({ v, getItem() { return this.v; }, setItem(k, x) { this.v = x; } });
+test('저장하고 다시 읽으면 같다', () => { const s = freshSave(), st = store(null); s.coins = 321; s.owned.bat = true; s.weapon = 'bat'; s.levels.bat = 3; writeSave(s, st); assert.deepEqual(loadSave(st), s); });
+test('망가진 저장 데이터로도 게임이 시작된다', () => { for (const v of ['{', 'null', '[]', '5', '{"coins":"많이","owned":5,"weapon":"globe","rush":{}}', '{"coins":-50}']) { const s = loadSave(store(v)); assert.ok(s.coins >= 0 && s.owned.kick && s.weapon === 'kick' && Array.isArray(s.rush)); } });
+test('저장소를 못 쓰는 환경에서도 멈추지 않는다', () => { const bad = { getItem() { throw new Error('막힘'); }, setItem() { throw new Error('막힘'); } }; assert.equal(loadSave(bad).coins, 0); writeSave(freshSave(), bad); });
+for (const [w, h] of [['kick', 5.2], ['kick', 2.4]]) test(`1스테이지를 ${w}만으로 끝까지 깬다(경기장 폭 ${h})`, () => { const r = play({ stage: 0, weapon: w, halfW: h, skill: 0.1, seed: 9, maxT: 150 }); assert.ok(r.win, `${r.t}초`); assert.ok(r.coins >= 160, `첫 장비를 살 수 있어야 한다: ${r.coins}`); });
