@@ -1,6 +1,6 @@
 // 게임 규칙: 플레이어 공격, 데미지/연쇄, 웨이브, 보스, 보상. 렌더링과 무관하게 돌아간다(테스트에서도 그대로 사용).
 const WIND = 1.05, FLY = 1.35, PERFECT_GUARD = 0.3; // 일반 눈사람이 던지기 전 예고/비행 시간 · 완벽 방어 구간
-const BALL_Z = 1.3, BALL_SWEEP = 0.7, BALL_STAY = 13; // 빨간 공: 매달리는 깊이(맨 앞줄보다 앞), 훑는 시간, 치지 않으면 떠나는 시간
+const BALL_Z = 1.3, BALL_SWEEP = 0.7, BALL_STAY = 13, BALL_CHANCE = 0.6; // 빨간 공: 처음 매달리는 깊이(맨 앞줄보다 앞), 훑는 시간, 치지 않으면 떠나는 시간, 한 스테이지에 나올 확률
 import { World, T, randQ } from './world.js';
 import { WEAPONS, TYPES, STAGES, RUSH, CHARGE, COMBO_TIME, levelDamage } from '../config.js';
 
@@ -47,8 +47,8 @@ export class Game {
       if (k === 'bell') this.props.push({ kind: 'bell', x: Math.min(W * 0.55, 3.2), z: -9.6, y: 3.1, r: 0.95, cd: 0, swing: 0 });
     }
   }
-  /** 빨간 공: 스테이지마다 한 번, 무작위 무리에서 눈사람들 앞에 내려온다. 아직 쳐 본 적이 없으면 첫 무리에 나와 칠 때까지 기다린다. */
-  initBall() { const first = !this.save.ballTut, n = this.def.waves.filter((w) => !w.boss).length; this.ballWave = first ? 0 : (this.rng() * n) | 0; const p = (this.world.pend = { on: false, first, hy: first ? 1.5 : 2.3, st: 'off', t: 0, x: 0, y: 12, z: BALL_Z, r: 0.95, spin: 0, tilt: 0, rx: 0, rz: BALL_Z, side: 1, c: null, hit: null, fx: 0 }); this.props.push({ kind: 'wrecker', pend: p, cd: Infinity, r: 1.1, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } }); }
+  /** 빨간 공: 아직 쳐 본 적이 없으면 첫 무리의 눈사람들 앞에 나와 칠 때까지 기다린다. 그 뒤로는 가끔, 둘째 무리부터 좌우·앞뒤 아무 데나 내려온다. */
+  initBall() { const first = !this.save.ballTut, n = this.def.waves.filter((w) => !w.boss).length; this.ballWave = first ? 0 : this.rng() < BALL_CHANCE ? 1 + ((this.rng() * (n - 1)) | 0) : -1; const h = this.home, z0 = first ? BALL_Z : BALL_Z - this.rng() * 4.8, lim = ((this.halfW + 0.5) / (h.z + 1.6)) * (h.z - z0) - 1.15, x0 = first ? 0 : (this.rng() * 2 - 1) * Math.max(0, Math.min(lim, this.halfW - 0.4)); const p = (this.world.pend = { on: false, first, hy: first ? 1.5 : 2.3 + (BALL_Z - z0) * 0.2, x0, z0, st: 'off', t: 0, x: x0, y: 12, z: z0, r: 0.95, spin: 0, tilt: 0, rx: x0, rz: z0, side: 1, c: null, hit: null, fx: 0 }); this.props.push({ kind: 'wrecker', pend: p, cd: Infinity, r: 1.1, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } }); }
   spawnTnt(p) { p.body = this.world.spawn(T.TNT, p.hx, 0.42, p.hz, 0.42, { life: 1e9, m: 3, rest: 0.3, sleep: true }); if (p.body) { p.body.prop = p; } }
 
   makeSnowman(type, x, z, { scale = 1, hpMul = 1, hat, delay = 0, boss = null } = {}) {
@@ -81,7 +81,7 @@ export class Game {
     } else w = this.def.waves[this.wave];
     if (!w) return this.finish(true);
     this.waveT = -1; this.emit({ t: 'wave', n: this.wave, total: this.def.waves.length, boss: !!w.boss });
-    const rb = this.world.pend; if (rb) { if (this.wave === this.ballWave) { rb.on = true; rb.st = 'in'; rb.t = rb.first ? -0.25 : -0.9; rb.y = 12; rb.x = rb.rx = 0; rb.z = rb.rz = BALL_Z; } else if (rb.st === 'in' || rb.st === 'idle') this.leaveBall(rb); }
+    const rb = this.world.pend; if (rb) { if (this.wave === this.ballWave) { rb.on = true; rb.st = 'in'; rb.t = rb.first ? -0.25 : -0.9; rb.y = 12; rb.x = rb.rx = rb.x0; rb.z = rb.rz = rb.z0; } else if (rb.st === 'in' || rb.st === 'idle') this.leaveBall(rb); }
     if (w.boss) return this.startBoss(w.boss);
     const list = []; for (const k in w.mix) for (let i = 0; i < w.mix[k]; i++) list.push(k); const gifts = w.gift || w.mix.gift || 0;
     for (let i = 0; i < (w.gift || 0); i++) list.push('gift');
@@ -381,9 +381,9 @@ export class Game {
   updateBall(dt) {
     const p = this.world.pend; if (!p || !p.on) return; const q = this.props.find((o) => o.pend === p); p.t += dt; const px = p.x, pz = p.z;
     if (p.st === 'in') { const k = clamp(p.t / 0.75, 0, 1), e = 1 - Math.pow(1 - k, 3); p.y = 12 + (p.hy - 12) * e + (k > 0.7 ? Math.sin((k - 0.7) * 20) * 0.12 * (1 - k) * 3 : 0); if (k >= 1) { p.st = 'idle'; p.t = 0; q.cd = 0; this.emit({ t: 'ballIn', x: p.x, y: p.y, z: p.z }); } }
-    else if (p.st === 'idle') { p.x = Math.sin(p.t * 1.7) * 0.22; p.y = p.hy + Math.sin(p.t * 2.6) * 0.05; if ((!p.first && p.t > BALL_STAY) || (this.alive === 0 && this.waveT > 0)) this.leaveBall(p); }
+    else if (p.st === 'idle') { p.x = p.x0 + Math.sin(p.t * 1.7) * 0.2; p.y = p.hy + Math.sin(p.t * 2.6) * 0.05; if ((!p.first && p.t > BALL_STAY) || (this.alive === 0 && this.waveT > 0)) this.leaveBall(p); }
     else if (p.st === 'sweep') {
-      const k = clamp(p.t / BALL_SWEEP, 0, 1); p.z = BALL_Z - 10.3 * k; p.x = p.side * Math.sin(k * 6.283) * this.halfW * 0.4; p.y = p.hy + (1.15 - p.hy) * Math.min(1, k * 7);
+      const k = clamp(p.t / BALL_SWEEP, 0, 1); p.z = p.z0 + (-9 - p.z0) * k; p.x = p.x0 * Math.cos(k * 3.1416) + p.side * Math.sin(k * 6.283) * this.halfW * 0.4 * (1 - Math.min(0.7, Math.abs(p.x0) / this.halfW)); p.y = p.hy + (1.15 - p.hy) * Math.min(1, k * 7);
       for (const s of this.world.snowmen) { if (s.gone || p.hit.has(s) || s.z < p.z - 0.9) continue; p.hit.add(s); this.ballHit(p, s); }
       for (const b of this.world.active) { if (!b.on || b.type > 3) continue; const rx = b.x - p.x, rz = b.z - p.z; if (Math.abs(rz) > 1.1 || b.fling === p.c.chain) continue; b.fling = p.c.chain; const f = 1 / (1 + Math.abs(rx) * 0.35); b.sleep = false; b.still = 0; b.hits = 0; b.vz -= 9 * f; b.vy += (3 + this.rng() * 5) * f; b.vx += Math.sign(rx) * 5 * f; if (b.type === T.TNT) this.igniteTnt(b, 0.05, p.c.chain); }
       if ((p.fx -= dt) <= 0) { p.fx = 0.055; this.emit({ t: 'sweep', x: p.x, y: p.y, z: p.z, w: this.halfW, k }); }
@@ -432,7 +432,7 @@ export class Game {
       if (s.boss) continue; const W = this.halfW + 1.2;
       if (s.doom > 0) { s.doom -= dt; if (s.doom <= 0) { const c = s.lastCtx || {}; s.balls.forEach((o, i) => { if (!o.on) return; o.on = false; this.world.shatter({ x: o.x, y: o.y, z: o.z, r: o.r, mat: s.mat, q: o.q, vx: (c.dx || 0) * 2, vy: 0.5, vz: (c.dz || 0) * 2, burst: 2.6, chain: c.chain, gen: c.gen, pow: 0.7 }); this.emit({ t: 'break', x: o.x, y: o.y, z: o.z, r: o.r, mat: s.mat, dx: 0, dy: 0, dz: 0, p: 0.45, gen: 1, fall: true }); this.dropGear(s, i, { dx: 0, dz: 0, speed: 2 }); }); s.gone = true; continue; } }
       else if (Math.hypot(s.tx, s.tz) > (s.mat === 1 ? 0.8 : 0.66) && !s.dead) { this.topple(s); continue; }
-      if (s.slid && !s.dead && (Math.abs(s.x) > W || s.z < -9.6 || s.z > 2.4)) { const k = s.balls.findIndex((o) => o.on); if (k < 0) { s.gone = true; continue; } this.damage(s, k, this.ctx({ ...(s.lastCtx || {}), dmg: 1e6 }), true); continue; }
+      if (s.slid && (s.lastCtx || s.balls.some((o) => !o.on)) && !s.dead && (Math.abs(s.x) > W || s.z < -9.6 || s.z > 2.4)) { const k = s.balls.findIndex((o) => o.on); if (k < 0) { s.gone = true; continue; } this.damage(s, k, this.ctx({ ...(s.lastCtx || {}), dmg: 1e6 }), true); continue; }
       if (!s.dead) this.keepInView(s, dt);
       if (s.hop && s.grow >= 1 && !s.dead) { s.hop -= dt; if (s.hop <= 0 && s.y <= 0) { s.hop = 0.75 + this.rng() * 0.5; s.vy = 5.2 * Math.sqrt(this.world.gravity); const dir = Math.abs(s.x) > this.halfW - 1 ? -Math.sign(s.x) : this.rng() < 0.5 ? -1 : 1; s.vx = dir * 5.5; s.vz = (this.rng() - 0.5) * 3 + (s.z < -6 ? 2 : s.z > -0.5 ? -2 : 0); s.tvx = dir * 2; this.emit({ t: 'hop', x: s.x, z: s.z }); } }
       if (s.type === 'gift' && !s.dead && this.time - s.born > 15) { s.dead = s.gone = true; this.emit({ t: 'escape', x: s.x, y: 1, z: s.z }); if (!this.boss && this.alive === 0 && this.waveT < 0) this.waveT = 0.8; }

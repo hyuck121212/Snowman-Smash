@@ -215,7 +215,8 @@ export class World {
         const wa = a.boss ? 0 : b.boss ? 1 : 0.5, p = (R - d) * 0.6; a.x -= nx * p * wa; a.z -= nz * p * wa; b.x += nx * p * (1 - wa); b.z += nz * p * (1 - wa);
         if (vn > 0.4) {
           const J = vn * 1.15 * (a.mass * b.mass) / (a.mass + b.mass); const ka = a.boss ? 0 : 1, kb = b.boss ? 0 : 1;
-          a.vx -= nx * J / a.mass * ka; a.vz -= nz * J / a.mass * ka; b.vx += nx * J / b.mass * kb; b.vz += nz * J / b.mass * kb; b.tvx += nx * vn * 0.9 * kb; b.tvz += nz * vn * 0.9 * kb;
+          a.vx -= nx * J / a.mass * ka; a.vz -= nz * J / a.mass * ka; b.vx += nx * J / b.mass * kb; b.vz += nz * J / b.mass * kb; if (!a.lastCtx && !b.lastCtx) continue; // 아무도 맞지 않았는데 비켜서다 스친 것으로는 쓰러지지 않는다
+          b.tvx += nx * vn * 0.9 * kb; b.tvz += nz * vn * 0.9 * kb;
           if (vn > 2.5) this.onBump?.(a, b, vn);
         }
       }
