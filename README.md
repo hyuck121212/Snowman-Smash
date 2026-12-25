@@ -7,7 +7,7 @@
 
 **바로 플레이:** https://hyuck121212.github.io/Snowman-Smash/
 
-[데모 영상 (54초, 소리 포함)](docs/demo.mp4) · [세로 스토리 영상 (24초, 조작법)](docs/story.mp4)
+[데모 영상 (54초, 소리 포함)](docs/demo.mp4) · [세로 스토리 영상 (24초, 조작법)](https://hyuck121212.github.io/Snowman-Smash/story.mp4)
 
 ![표지](public/cover.jpg)
 
