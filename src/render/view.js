@@ -58,6 +58,7 @@ export class View {
       case 'wrecker': this.addTrauma(0.55); this.push3(0, -1.5, 5); f.fl = 0.3; f.u.fc.value.set('#fff1e4'); f.flash(e.x, e.y, e.z + 1, 4, '#ffd9b0', 0.14); f.sparks(e.x, e.y, e.z + 0.8, 40, 11, GOLD, { life: 0.6 }); break;
       // 공이 지나가는 깊이를 따라 좌우로 퍼지는 눈보라
       case 'sweep': { const n = 7; for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * 2 * e.w; f.powder(x, 0.35, e.z, 3, 4.5, 0.62, { dz: -0.5, up: 0.8, life: 0.7, a: 0.5 }); f.grains(x, 0.3, e.z, 4, 6, { dy: 0.7, dz: -0.4 }); } f.powder(e.x, e.y, e.z, 8, 5, 0.6, { a: 0.5 }); f.ring(e.x, 0, e.z, 2.6, '#dfeaff', 0.35); this.addTrauma(0.1); break; }
+      case 'smash': f.powder(e.x, 0.6, e.z, 16, 5, 0.6, { up: 0.6 }); f.ring(e.x, 0, e.z, 3, '#dfeaff', 0.35); this.addTrauma(0.18); break;
       case 'sweepEnd': f.powder(e.x, 0.6, e.z, 46, 8, 1, { up: 0.7, life: 1 }); f.ring(e.x, 0, e.z, 8, '#e4eeff', 0.6); f.flash(e.x, 1, e.z, 4.5, '#ffffff', 0.18); this.addTrauma(0.45); break;
       case 'lob': f.powder(e.x, e.y, e.z, 8, 2, 0.3, { a: 0.45 }); break;
       case 'lobStop': f.powder(e.x, e.y, e.z, 10, 2.5, 0.35); break;

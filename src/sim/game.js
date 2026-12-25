@@ -1,6 +1,6 @@
 // 게임 규칙: 플레이어 공격, 데미지/연쇄, 웨이브, 보스, 보상. 렌더링과 무관하게 돌아간다(테스트에서도 그대로 사용).
 const WIND = 1.05, FLY = 1.35, PERFECT_GUARD = 0.3; // 일반 눈사람이 던지기 전 예고/비행 시간 · 완벽 방어 구간
-const BALL_Z = 1.3, BALL_SWEEP = 0.7, BALL_STAY = 13, BALL_CHANCE = 0.6; // 빨간 공: 처음 매달리는 깊이(맨 앞줄보다 앞), 훑는 시간, 치지 않으면 떠나는 시간, 한 스테이지에 나올 확률
+const BALL_Z = 1.3, BALL_SWEEP = 0.7, BALL_STAY = 13, BALL_CHANCE = 0.35; // 빨간 공: 처음 매달리는 깊이(맨 앞줄보다 앞), 훑는 시간, 치지 않으면 떠나는 시간, 무리마다 나올 확률
 import { World, T, randQ } from './world.js';
 import { WEAPONS, TYPES, STAGES, RUSH, CHARGE, COMBO_TIME, levelDamage } from '../config.js';
 
@@ -47,8 +47,14 @@ export class Game {
       if (k === 'bell') this.props.push({ kind: 'bell', x: Math.min(W * 0.55, 3.2), z: -9.6, y: 3.1, r: 0.95, cd: 0, swing: 0 });
     }
   }
-  /** 빨간 공: 아직 쳐 본 적이 없으면 첫 무리의 눈사람들 앞에 나와 칠 때까지 기다린다. 그 뒤로는 가끔, 둘째 무리부터 좌우·앞뒤 아무 데나 내려온다. */
-  initBall() { const first = !this.save.ballTut, n = this.def.waves.filter((w) => !w.boss).length; this.ballWave = first ? 0 : this.rng() < BALL_CHANCE ? 1 + ((this.rng() * (n - 1)) | 0) : -1; const h = this.home, z0 = first ? BALL_Z : BALL_Z - this.rng() * 4.8, lim = ((this.halfW + 0.5) / (h.z + 1.6)) * (h.z - z0) - 1.15, x0 = first ? 0 : (this.rng() * 2 - 1) * Math.max(0, Math.min(lim, this.halfW - 0.4)); const p = (this.world.pend = { on: false, first, hy: first ? 1.5 : 2.3 + (BALL_Z - z0) * 0.2, x0, z0, st: 'off', t: 0, x: x0, y: 12, z: z0, r: 0.95, spin: 0, tilt: 0, rx: x0, rz: z0, side: 1, c: null, hit: null, fx: 0 }); this.props.push({ kind: 'wrecker', pend: p, cd: Infinity, r: 1.1, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } }); }
+  /** 빨간 공: 아직 쳐 본 적이 없으면 첫 무리의 눈사람들 앞에 나와 칠 때까지 기다리고, 치면 한 무리를 다 쓸어버린다.
+   *  그 뒤로는 가끔 좌우·가운데·뒤쪽 아무 데나 내려오고, 치면 가까운 눈사람 몇 개만 부순다. */
+  initBall() {
+    const p = (this.world.pend = { on: false, first: !this.save.ballTut, hy: 1.5, x0: 0, z0: BALL_Z, st: 'off', t: 0, x: 0, y: 12, z: BALL_Z, r: 0.95, spin: 0, tilt: 0, rx: 0, rz: BALL_Z, side: 1, c: null, hit: null, fx: 0, path: null }); this.ballAt = new Set(); if (p.first) this.ballAt.add(0); else this.planBall(1);
+    this.props.push({ kind: 'wrecker', pend: p, cd: Infinity, r: 1.1, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } });
+  }
+  planBall(from) { for (let w = from; w < this.def.waves.length; w++) if (!this.def.waves[w].boss && this.rng() < BALL_CHANCE) this.ballAt.add(w); }
+  placeBall(p) { const h = this.home, z = BALL_Z - this.rng() * 8, lim = ((this.halfW + 0.5) / (h.z + 1.6)) * (h.z - z) - 1.15; p.z0 = z; p.x0 = (this.rng() * 2 - 1) * clamp(lim, 0, this.halfW - 0.4); p.hy = 2.3 + (BALL_Z - z) * 0.2; }
   spawnTnt(p) { p.body = this.world.spawn(T.TNT, p.hx, 0.42, p.hz, 0.42, { life: 1e9, m: 3, rest: 0.3, sleep: true }); if (p.body) { p.body.prop = p; } }
 
   makeSnowman(type, x, z, { scale = 1, hpMul = 1, hat, delay = 0, boss = null } = {}) {
@@ -81,7 +87,7 @@ export class Game {
     } else w = this.def.waves[this.wave];
     if (!w) return this.finish(true);
     this.waveT = -1; this.emit({ t: 'wave', n: this.wave, total: this.def.waves.length, boss: !!w.boss });
-    const rb = this.world.pend; if (rb) { if (this.wave === this.ballWave) { rb.on = true; rb.st = 'in'; rb.t = rb.first ? -0.25 : -0.9; rb.y = 12; rb.x = rb.rx = rb.x0; rb.z = rb.rz = rb.z0; } else if (rb.st === 'in' || rb.st === 'idle') this.leaveBall(rb); }
+    const rb = this.world.pend; if (rb) { if (this.ballAt.has(this.wave) && !w.boss) { if (!rb.first) this.placeBall(rb); rb.on = true; rb.st = 'in'; rb.t = rb.first ? -0.25 : -0.9; rb.y = 12; rb.x = rb.rx = rb.x0; rb.z = rb.rz = rb.z0; } else if (rb.st === 'in' || rb.st === 'idle') this.leaveBall(rb); }
     if (w.boss) return this.startBoss(w.boss);
     const list = []; for (const k in w.mix) for (let i = 0; i < w.mix[k]; i++) list.push(k); const gifts = w.gift || w.mix.gift || 0;
     for (let i = 0; i < (w.gift || 0); i++) list.push('gift');
@@ -372,10 +378,11 @@ export class Game {
   }
 
   // ───────── 빨간 공 ─────────
-  leaveBall(p) { if (p.first && p.st !== 'sweep') this.ballWave = this.wave + 1; /* 처음인데 못 쳤으면 다음 무리에 다시 */ p.st = 'out'; p.t = 0; this.props.find((q) => q.pend === p).cd = Infinity; }
-  /** 친 순간부터 맨 뒤까지 훑는다. 공이 지나간 깊이의 눈사람은 좌우 어디에 있든 눈보라에 함께 무너진다. */
+  leaveBall(p) { if (p.first && p.st === 'sweep') { p.first = false; this.planBall(this.wave + 1); } else if (p.first) this.ballAt.add(this.wave + 1); /* 처음인데 못 쳤으면 다음 무리에 다시 */ p.st = 'out'; p.t = 0; this.props.find((q) => q.pend === p).cd = Infinity; }
+  /** 첫 공은 맨 뒤까지 훑어 한 무리를 다 무너뜨리고, 이후의 공은 가까운 눈사람 2~4개를 골라 통통 튀며 부순다. */
   sweepBall(p, c, d) {
-    this.props.find((q) => q.pend === p).cd = Infinity; p.st = 'sweep'; p.t = 0; p.side = d.x < -0.05 ? -1 : 1; p.hit = new Set(); p.fx = 0; p.c = { chain: c.chain, weapon: c.weapon };
+    this.props.find((q) => q.pend === p).cd = Infinity; p.st = p.first ? 'sweep' : 'smash'; p.t = 0; p.side = d.x < -0.05 ? -1 : 1; p.hit = new Set(); p.fx = 0; p.c = { chain: c.chain, weapon: c.weapon };
+    if (!p.first) { const A = this.world.snowmen.filter((s) => !s.gone && !s.dead).map((s) => [Math.hypot(s.x - p.x, s.z - p.z) + this.rng() * 3.5, s]).sort((m, n) => m[0] - n[0]).map((m) => m[1]); p.path = A.slice(0, 2 + ((this.rng() * 3) | 0)); p.from = { x: p.x, y: p.y, z: p.z }; }
     this.emit({ t: 'wrecker', x: p.x, y: p.y, z: p.z }); this.stop(0.1);
   }
   updateBall(dt) {
@@ -388,11 +395,13 @@ export class Game {
       for (const b of this.world.active) { if (!b.on || b.type > 3) continue; const rx = b.x - p.x, rz = b.z - p.z; if (Math.abs(rz) > 1.1 || b.fling === p.c.chain) continue; b.fling = p.c.chain; const f = 1 / (1 + Math.abs(rx) * 0.35); b.sleep = false; b.still = 0; b.hits = 0; b.vz -= 9 * f; b.vy += (3 + this.rng() * 5) * f; b.vx += Math.sign(rx) * 5 * f; if (b.type === T.TNT) this.igniteTnt(b, 0.05, p.c.chain); }
       if ((p.fx -= dt) <= 0) { p.fx = 0.055; this.emit({ t: 'sweep', x: p.x, y: p.y, z: p.z, w: this.halfW, k }); }
       if (k >= 1) { this.emit({ t: 'sweepEnd', x: p.x, y: 1, z: p.z, n: p.hit.size }); this.leaveBall(p); }
+    } else if (p.st === 'smash') {
+      const s = p.path[0]; if (!s) { this.leaveBall(p); } else { const f = p.from, k = clamp(p.t / (0.16 + Math.hypot(s.x - f.x, s.z - f.z) * 0.022), 0, 1); p.x = f.x + (s.x - f.x) * k; p.z = f.z + (s.z - f.z) * k; p.y = f.y + (1.2 - f.y) * k + Math.sin(k * 3.1416) * 1.1; if (k >= 1) { p.path.shift(); p.from = { x: p.x, y: p.y, z: p.z }; p.t = 0; if (!s.gone) { this.ballHit(p, s); this.emit({ t: 'smash', x: p.x, y: 0, z: p.z }); this.stop(0.035); } } }
     } else if (p.st === 'out') { p.y += (2 + p.t * 26) * dt; if (p.y > 12) { p.on = false; p.st = 'off'; } }
     p.spin += (pz - p.z) / p.r + dt * 0.12; p.tilt += (px - p.x) / p.r; p.rx += (p.x - p.rx) * Math.min(1, dt * 5); p.rz += (p.z - p.rz) * Math.min(1, dt * 5);
   }
   ballHit(p, s) {
-    const rx = s.x - p.x, sx = Math.sign(rx) || p.side, near = Math.abs(rx) < 1.6; const c = this.ctx({ ...p.c, dmg: s.boss ? s.maxHp * 0.12 : 1e5, dx: sx * (near ? 0.35 : 0.5), dy: 0.42, dz: -0.82, speed: near ? 13 : 9, burst: 1.5, pow: 1.2 });
+    const rx = s.x - p.x, sx = Math.sign(rx) || p.side, near = Math.abs(rx) < 1.6; const c = this.ctx({ ...p.c, dmg: s.boss ? s.maxHp * 0.12 : 1e5, dx: sx * (near ? 0.35 : 0.5), dy: 0.42, dz: -0.82, speed: near ? 13 : 9, burst: 1.5, pow: 1.2 }); if (p.st === 'smash') Object.assign(c, { dy: 0.9, dx: c.dx * 0.4, dz: -0.35, speed: 4.5, burst: -1.5, pow: 0.15 }); // 이후의 공: 위로 솟게 부숴 옆 눈사람을 덜 쓸어 간다
     this.after(Math.abs(rx) * 0.022, () => { if (s.gone) return; if (s.boss) return this.damage(s, 1, c); s.grow = Math.max(s.grow, 0.6); this.emit({ t: 'strike', weapon: 'wrecker', x: s.x, y: 1, z: s.z, dx: c.dx, dy: 0.3, dz: c.dz, p: near ? 0.8 : 0.45, mat: s.mat, crit: false }); for (let i = s.balls.length - 1; i >= 0; i--) if (s.balls[i].on) this.damage(s, i, c, true); });
   }
 
