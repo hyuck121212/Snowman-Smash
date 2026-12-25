@@ -1,5 +1,6 @@
 // 게임 규칙: 플레이어 공격, 데미지/연쇄, 웨이브, 보스, 보상. 렌더링과 무관하게 돌아간다(테스트에서도 그대로 사용).
 const WIND = 1.05, FLY = 1.35, PERFECT_GUARD = 0.3; // 일반 눈사람이 던지기 전 예고/비행 시간 · 완벽 방어 구간
+const BALL_Z = 1.3, BALL_SWEEP = 0.7, BALL_STAY = 13; // 빨간 공: 매달리는 깊이(맨 앞줄보다 앞), 훑는 시간, 치지 않으면 떠나는 시간
 import { World, T, randQ } from './world.js';
 import { WEAPONS, TYPES, STAGES, RUSH, CHARGE, COMBO_TIME, levelDamage } from '../config.js';
 
@@ -17,8 +18,6 @@ export class Game {
     w.onBreakFree = (b, v) => this.breakFree(b, v);
     w.onHitFree = (a, b, v) => { for (const o of [a, b]) if (o.on && o.type === T.BALL && v > 4) this.breakFree(o, v); for (const o of [a, b]) if (o.on && o.type === T.TNT && v > 5) this.igniteTnt(o, 0.05, o.chain); };
     w.onShotLand = (b) => this.shotBoom(b);
-    w.onPendNext = (p) => { p.goal = null; if (p.swings-- > 0) this.aimPend(p); };
-    w.onPendHit = (p, s, k, sp) => { if (s.pendCd > 0) return; s.pendCd = 0.35; if (p.goal === s) p.gt = Math.min(p.gt, 0.07); const l = Math.hypot(p.vx, p.vz) || 1; const c = this.ctx({ dmg: 9 * Math.max(sp, 6) * this.def.hp * (s.boss ? 0.4 : 1), dx: p.vx / l, dy: 0.25, dz: p.vz / l, speed: sp * 1.1, chain: p.chain, weapon: p.weapon, mode: 'launch' }); this.world.push(s, k, p.vx * s.mass * 0.7, 0, p.vz * s.mass * 0.7); this.emit({ t: 'strike', weapon: 'wrecker', x: p.x, y: p.y, z: p.z, dx: c.dx, dy: 0, dz: c.dz, p: 0.8, mat: s.mat, crit: false }); this.damage(s, k, c); };
     w.onBump = (a, b, v) => { const c = a.lastCtx || b.lastCtx; if (v > 3 && c) { const k = 0; this.damage(b, k, this.ctx({ ...c, dmg: v * 1.4, gen: (c.gen || 0) + 1, speed: v * 0.6 }), true); } this.emit({ t: 'thud', x: (a.x + b.x) / 2, y: 0.5, z: (a.z + b.z) / 2, p: clamp(v / 8, 0.2, 1), mat: 0 }); };
     this.time = 0; this.hitstop = 0; this.slow = 0; this.slowScale = 1; this.timers = [];
     this.player = { x: home.x, y: home.y, z: home.z, sx: 0, sy: 0, sz: 0, state: 'idle', t: 0, charge: 0, perfect: false, weapon: 'kick', aim: null, dir: { x: 0, y: 0.1, z: -1 }, drag: { x: 0, y: 0 }, queue: null, shots: 0, holding: false, cd: 0, hold: 0, guard: false, guardT: 0, guardEnd: null };
@@ -39,22 +38,24 @@ export class Game {
   // ───────── 배치 ─────────
   initProps() {
     const W = this.halfW; let n = 0; const list = this.def.props || [];
+    if (!this.rush && this.stage > 0) this.initBall();
     for (const k of list) {
       const i = n++;
       if (k === 'tree') { const first = this.props.filter((p) => p.kind === 'tree').length; this.props.push({ kind: 'tree', x: (first ? 1 : -1) * (W + 0.7), z: first ? -4.6 : -2.2, y: 1.6, r: 1.1, h: 4.6, cd: 0, shake: 0 }); }
-      if (k === 'wrecker') { const p = (this.world.pend = { cx: W * 0.52, cz: -3.4, top: 7.85, len: 6.6, goal: null, gt: 0, swings: 0, r: 0.95, ax: 0, az: 0, avx: 0, avz: 0, x: W * 0.52, y: 1.25, z: -3.4, vx: 0, vy: 0, vz: 0, chain: 0, weapon: 'kick' }); this.props.push({ kind: 'wrecker', pend: p, cd: 0, r: 0.95, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } }); }
       if (k === 'pillar') { const xs = [-W * 0.95, W * 0.95, 0], zs = [-1.2, -3.2, -8.4]; this.props.push({ kind: 'pillar', x: xs[i], z: zs[i], y: 1.5, r: 0.6, h: 3.6, cd: 0, fall: 0, fx: 0, fz: -1 }); }
       if (k === 'tnt') { const xs = [-W * 0.55, W * 0.6, -W * 0.25, W * 0.2], zs = [-1.6, -4, -6.6, 0.2]; const p = { kind: 'tnt', hx: xs[i], hz: zs[i], x: xs[i], z: zs[i], y: 0.45, r: 0.5, cd: 0, body: null }; this.props.push(p); this.spawnTnt(p); }
       if (k === 'bell') this.props.push({ kind: 'bell', x: Math.min(W * 0.55, 3.2), z: -9.6, y: 3.1, r: 0.95, cd: 0, swing: 0 });
     }
   }
+  /** 빨간 공: 스테이지마다 한 번, 무작위 무리에서 눈사람들 앞에 내려온다. 아직 쳐 본 적이 없으면 첫 무리에 나와 칠 때까지 기다린다. */
+  initBall() { const first = !this.save.ballTut, n = this.def.waves.filter((w) => !w.boss).length; this.ballWave = first ? 0 : (this.rng() * n) | 0; const p = (this.world.pend = { on: false, first, hy: first ? 1.5 : 2.3, st: 'off', t: 0, x: 0, y: 12, z: BALL_Z, r: 0.95, spin: 0, tilt: 0, rx: 0, rz: BALL_Z, side: 1, c: null, hit: null, fx: 0 }); this.props.push({ kind: 'wrecker', pend: p, cd: Infinity, r: 1.1, get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; } }); }
   spawnTnt(p) { p.body = this.world.spawn(T.TNT, p.hx, 0.42, p.hz, 0.42, { life: 1e9, m: 3, rest: 0.3, sleep: true }); if (p.body) { p.body.prop = p; } }
 
   makeSnowman(type, x, z, { scale = 1, hpMul = 1, hat, delay = 0, boss = null } = {}) {
     const d = boss ? { balls: [[0.5, 1], [0.38, 1], [0.28, 1]], coins: boss.coins, mat: boss.mat, hats: [boss.hat] } : TYPES[type]; const rng = this.rng;
     const s = {
       type, name: d.name, x, z, y: 0, vx: 0, vy: 0, vz: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, mat: d.mat, scale, grow: -delay, gone: false, dead: false, boss, balls: [], mass: 0, reach: 0, height: 1,
-      hat: hat || d.hats[(rng() * d.hats.length) | 0], scarf: (rng() * 5) | 0, seed: rng(), weak: -1, coins: d.coins, doom: 0, lastCtx: null, hop: d.hop ? 0.8 : 0, explode: !!d.explode, born: this.time, id: CHAIN++, pendCd: 0, slid: 0, yaw: (rng() - 0.5) * 0.5, flinch: 0,
+      hat: hat || d.hats[(rng() * d.hats.length) | 0], scarf: (rng() * 5) | 0, seed: rng(), weak: -1, coins: d.coins, doom: 0, lastCtx: null, hop: d.hop ? 0.8 : 0, explode: !!d.explode, born: this.time, id: CHAIN++, slid: 0, yaw: (rng() - 0.5) * 0.5, flinch: 0,
     };
     const hp = this.def.hp * this.waveHp * hpMul;
     for (const [r, h] of d.balls) { const br = r * scale * (boss ? 1 : 0.95 + rng() * 0.1); s.balls.push({ r: br, hp: h * hp, max: h * hp, on: true, x, y: 0, z, dmg: 0, hx: 0, hy: 0, hz: 1, flash: 0, ax: 0, az: 0, q: randQ(rng) }); s.mass += br * br * br * 60; s.reach = Math.max(s.reach, br); }
@@ -80,6 +81,7 @@ export class Game {
     } else w = this.def.waves[this.wave];
     if (!w) return this.finish(true);
     this.waveT = -1; this.emit({ t: 'wave', n: this.wave, total: this.def.waves.length, boss: !!w.boss });
+    const rb = this.world.pend; if (rb) { if (this.wave === this.ballWave) { rb.on = true; rb.st = 'in'; rb.t = rb.first ? -0.25 : -0.9; rb.y = 12; rb.x = rb.rx = 0; rb.z = rb.rz = BALL_Z; } else if (rb.st === 'in' || rb.st === 'idle') this.leaveBall(rb); }
     if (w.boss) return this.startBoss(w.boss);
     const list = []; for (const k in w.mix) for (let i = 0; i < w.mix[k]; i++) list.push(k); const gifts = w.gift || w.mix.gift || 0;
     for (let i = 0; i < (w.gift || 0); i++) list.push('gift');
@@ -346,7 +348,7 @@ export class Game {
   fire() {
     const p = this.player, w = WEAPONS.cannon; let a = this.aimPoint(); const A = p.aim;
     if (A && !A.snowball && !A.prop && (!A.sm || A.sm.gone || A.sm.dead)) { let bd = 2.6, bs = null; for (const s of this.world.snowmen) { if (s.gone || s.dead || s.grow < 0.6) continue; const d = Math.hypot(s.x - a.x, (s.z - a.z) * 0.6); if (d < bd) { bd = d; bs = s; } } if (bs) { const k = bs.balls.findIndex((o, i) => o.on && i >= Math.min(1, bs.balls.length - 1)); p.aim = { sm: bs, ball: k < 0 ? bs.balls.findIndex((o) => o.on) : k, off: { x: 0, y: 0, z: bs.balls[0].r }, x: bs.x, y: 1, z: bs.z }; a = this.aimPoint(); } } const F = this.f, ox = p.x + this.r.x * 0.32 + F.x * 0.9, oy = p.y - 0.42, oz = p.z + this.r.z * 0.32 + F.z * 0.9; let dx = a.x - ox, dy = a.y - oy, dz = a.z - oz; const l = Math.hypot(dx, dy, dz) || 1; const v = 36; p.shots++; const big = p.shots % 5 === 0; dy += (0.5 * 19 * 0.35 * (l / v) ** 2) * this.def.gravity; const l2 = Math.hypot(dx, dy, dz); const crit = this.rollCrit(); const sp = 0.012;
-    const b = this.world.spawn(T.SHOT, ox, oy, oz, big ? 0.3 : 0.19, { vx: dx / l2 * v + (this.rng() - 0.5) * v * sp, vy: dy / l2 * v, vz: dz / l2 * v + (this.rng() - 0.5) * v * sp, g: 0.35, m: 1, life: 1.6, chain: CHAIN++, weapon: 'cannon', big, crit, dmgv: w.dmg * this.lvl('cannon') * (big ? 1.7 : 1) * (crit ? 1.6 : 1) }); if (b) { b.v = (this.rng() * 5) | 0; b.only = p.aim?.sm || null; } this.emit({ t: 'shot', big });
+    const b = this.world.spawn(T.SHOT, ox, oy, oz, big ? 0.3 : 0.19, { vx: dx / l2 * v + (this.rng() - 0.5) * v * sp, vy: dy / l2 * v, vz: dz / l2 * v + (this.rng() - 0.5) * v * sp, g: 0.35, m: 1, life: 1.6, chain: CHAIN++, weapon: 'cannon', big, crit, dmgv: w.dmg * this.lvl('cannon') * (big ? 1.7 : 1) * (crit ? 1.6 : 1) }); if (b) { b.v = (this.rng() * 5) | 0; b.only = p.aim?.sm || null; } if (A?.prop && A.prop.kind !== 'tnt' && A.prop.cd <= 0) { const c = this.ctx({ dmg: w.dmg * this.lvl('cannon'), weapon: 'cannon' }), hl = Math.hypot(dx, dz) || 1, d = { x: dx / hl, y: 0.1, z: dz / hl }; this.after(l / v, () => { if (this.state === 'play' && A.prop.cd <= 0) { this.fxStrike({ x: A.prop.x, y: A.prop.y, z: A.prop.z, r: 0.5 }, c, 0.5, 0); this.hitProp(A.prop, c, d); } }); } this.emit({ t: 'shot', big });
   }
 
   deflect(b, c) {
@@ -362,17 +364,36 @@ export class Game {
   hitProp(q, c, d) {
     if (q.cd > 0) return false; const w = this.world, rng = this.rng, hs = this.def.hp * this.waveHp;
     if (q.kind === 'tree') { q.cd = 9; q.shake = 1; this.emit({ t: 'tree', x: q.x, y: 3, z: q.z }); const inx = -Math.sign(q.x); for (let i = 0; i < 6; i++) { const b = w.spawn(T.ORNAMENT, q.x + inx * (0.3 + rng() * 0.6), 2.6 + rng() * 2, q.z + (rng() - 0.5) * 1.4, 0.2, { vx: inx * (2.5 + rng() * 4.5), vy: 1 + rng() * 2, vz: (rng() - 0.5) * 5, chain: c.chain, weapon: c.weapon, dmgv: 13 * hs, life: 3, m: 0.6 }); if (b) b.v = (rng() * 5) | 0; } for (let i = 0; i < 14; i++) w.lump(q.x + inx * rng() * 1.2, 2.5 + rng() * 2.4, q.z + (rng() - 0.5) * 2, 0.12 + rng() * 0.16, 0, inx * (1 + rng() * 4), rng() * 2, (rng() - 0.5) * 4, c.chain, 0); this.after(0.42, () => this.explode(q.x + inx * 1.7, 0.6, q.z, 2.3, 20 * hs, { chain: c.chain, gen: 1, weapon: c.weapon }, 'snow')); return true; }
-    if (q.kind === 'wrecker') { const p = q.pend; q.cd = 0.35; const k = 2.1 + this.player.charge * 1.3; p.chain = c.chain; p.weapon = c.weapon; p.goal = null; p.swings = 3 + Math.round(this.player.charge * 2); if (!this.aimPend(p, d)) { p.avx += d.x * k; p.avz += d.z * k; const l = Math.hypot(p.avx, p.avz); if (l > 3.4) { p.avx *= 3.4 / l; p.avz *= 3.4 / l; } } this.emit({ t: 'wrecker', x: p.x, y: p.y, z: p.z }); return true; }
+    if (q.kind === 'wrecker') { this.sweepBall(q.pend, c, d); return true; }
     if (q.kind === 'pillar') { q.cd = 13; q.fall = 0.001; q.fx = d.x; q.fz = d.z; q.c = { chain: c.chain, gen: 1, weapon: c.weapon }; this.emit({ t: 'crack', x: q.x, y: 1.5, z: q.z, r: 0.8, mat: 1, p: 1 }); return true; }
     if (q.kind === 'tnt') { const b = q.body; if (!b || !b.on) return false; b.sleep = false; const v = this.player.weapon === 'hammer' ? 0 : 9 + this.player.charge * 8; b.vx = d.x * v; b.vz = d.z * v; b.vy = v ? 3.5 : 0; b.chain = c.chain; b.wx = d.z * 9; b.wz = -d.x * 9; this.igniteTnt(b, v ? 0.42 : 0.03, c.chain); this.emit({ t: 'fuse', x: b.x, y: b.y, z: b.z }); return true; }
     if (q.kind === 'bell') { q.cd = 14; q.swing = 1; this.emit({ t: 'bell', x: q.x, y: q.y, z: q.z }); for (let i = 0; i < 6; i++) this.after(0.35 + i * 0.2, () => { const b = w.spawn(T.BOULDER, (rng() - 0.5) * 1.7 * this.halfW, 5.5, -13.5, 0.75 + rng() * 0.35, { vx: (rng() - 0.5) * 2, vz: 10 + rng() * 4, vy: 0, rest: 0.25, chain: c.chain, weapon: c.weapon, dmgv: 42 * hs, life: 3.4 }); if (b) b.roll = true; }); return true; }
     return false;
   }
 
-  /** 매달린 공: 진자의 실제 주기를 거꾸로 풀어 다음 눈사람을 지나가도록 속도를 준다. 때린 방향을 먼저 노리고, 맞히면 다음 눈사람으로 이어진다. */
-  aimPend(p, d) {
-    let best = null, bc = 1e9; const lim = p.len * 0.94; for (const s of this.world.snowmen) { if (s.gone || s.dead || s.grow < 0.5) continue; const ox = s.x - p.cx, oz = s.z - p.cz; if (Math.abs(ox) > lim || Math.abs(oz) > lim) continue; const rx = s.x - p.x, rz = s.z - p.z, l = Math.hypot(rx, rz) || 1; const c = l - (d ? 3.2 * (rx * d.x + rz * d.z) / l : 0) + (s === p.last ? 4 : 0) + (l < 0.6 ? 3 : 0); if (c < bc) { bc = c; best = s; } }
-    if (!best) return false; const om = Math.sqrt(19 / p.len), ph = 0.95, bx = Math.asin((best.x - p.cx) / p.len), bz = Math.asin((best.z - p.cz) / p.len), cs = Math.cos(ph), sn = Math.sin(ph); let vx = om * (bx - p.ax * cs) / sn, vz = om * (bz - p.az * cs) / sn; const l = Math.hypot(vx, vz) || 1, v = clamp(l, 1.7, 4.2) / l; p.avx = vx * v; p.avz = vz * v; p.goal = p.last = best; p.gt = ph / om * 1.12; return true;
+  // ───────── 빨간 공 ─────────
+  leaveBall(p) { if (p.first && p.st !== 'sweep') this.ballWave = this.wave + 1; /* 처음인데 못 쳤으면 다음 무리에 다시 */ p.st = 'out'; p.t = 0; this.props.find((q) => q.pend === p).cd = Infinity; }
+  /** 친 순간부터 맨 뒤까지 훑는다. 공이 지나간 깊이의 눈사람은 좌우 어디에 있든 눈보라에 함께 무너진다. */
+  sweepBall(p, c, d) {
+    this.props.find((q) => q.pend === p).cd = Infinity; p.st = 'sweep'; p.t = 0; p.side = d.x < -0.05 ? -1 : 1; p.hit = new Set(); p.fx = 0; p.c = { chain: c.chain, weapon: c.weapon };
+    this.emit({ t: 'wrecker', x: p.x, y: p.y, z: p.z }); this.stop(0.1);
+  }
+  updateBall(dt) {
+    const p = this.world.pend; if (!p || !p.on) return; const q = this.props.find((o) => o.pend === p); p.t += dt; const px = p.x, pz = p.z;
+    if (p.st === 'in') { const k = clamp(p.t / 0.75, 0, 1), e = 1 - Math.pow(1 - k, 3); p.y = 12 + (p.hy - 12) * e + (k > 0.7 ? Math.sin((k - 0.7) * 20) * 0.12 * (1 - k) * 3 : 0); if (k >= 1) { p.st = 'idle'; p.t = 0; q.cd = 0; this.emit({ t: 'ballIn', x: p.x, y: p.y, z: p.z }); } }
+    else if (p.st === 'idle') { p.x = Math.sin(p.t * 1.7) * 0.22; p.y = p.hy + Math.sin(p.t * 2.6) * 0.05; if ((!p.first && p.t > BALL_STAY) || (this.alive === 0 && this.waveT > 0)) this.leaveBall(p); }
+    else if (p.st === 'sweep') {
+      const k = clamp(p.t / BALL_SWEEP, 0, 1); p.z = BALL_Z - 10.3 * k; p.x = p.side * Math.sin(k * 6.283) * this.halfW * 0.4; p.y = p.hy + (1.15 - p.hy) * Math.min(1, k * 7);
+      for (const s of this.world.snowmen) { if (s.gone || p.hit.has(s) || s.z < p.z - 0.9) continue; p.hit.add(s); this.ballHit(p, s); }
+      for (const b of this.world.active) { if (!b.on || b.type > 3) continue; const rx = b.x - p.x, rz = b.z - p.z; if (Math.abs(rz) > 1.1 || b.fling === p.c.chain) continue; b.fling = p.c.chain; const f = 1 / (1 + Math.abs(rx) * 0.35); b.sleep = false; b.still = 0; b.hits = 0; b.vz -= 9 * f; b.vy += (3 + this.rng() * 5) * f; b.vx += Math.sign(rx) * 5 * f; if (b.type === T.TNT) this.igniteTnt(b, 0.05, p.c.chain); }
+      if ((p.fx -= dt) <= 0) { p.fx = 0.055; this.emit({ t: 'sweep', x: p.x, y: p.y, z: p.z, w: this.halfW, k }); }
+      if (k >= 1) { this.emit({ t: 'sweepEnd', x: p.x, y: 1, z: p.z, n: p.hit.size }); this.leaveBall(p); }
+    } else if (p.st === 'out') { p.y += (2 + p.t * 26) * dt; if (p.y > 12) { p.on = false; p.st = 'off'; } }
+    p.spin += (pz - p.z) / p.r + dt * 0.12; p.tilt += (px - p.x) / p.r; p.rx += (p.x - p.rx) * Math.min(1, dt * 5); p.rz += (p.z - p.rz) * Math.min(1, dt * 5);
+  }
+  ballHit(p, s) {
+    const rx = s.x - p.x, sx = Math.sign(rx) || p.side, near = Math.abs(rx) < 1.6; const c = this.ctx({ ...p.c, dmg: s.boss ? s.maxHp * 0.12 : 1e5, dx: sx * (near ? 0.35 : 0.5), dy: 0.42, dz: -0.82, speed: near ? 13 : 9, burst: 1.5, pow: 1.2 });
+    this.after(Math.abs(rx) * 0.022, () => { if (s.gone) return; if (s.boss) return this.damage(s, 1, c); s.grow = Math.max(s.grow, 0.6); this.emit({ t: 'strike', weapon: 'wrecker', x: s.x, y: 1, z: s.z, dx: c.dx, dy: 0.3, dz: c.dz, p: near ? 0.8 : 0.45, mat: s.mat, crit: false }); for (let i = s.balls.length - 1; i >= 0; i--) if (s.balls[i].on) this.damage(s, i, c, true); });
   }
 
   cluster(R = 3) { let best = null, bn = 0; for (const s of this.world.snowmen) { if (s.gone || s.dead) continue; let n = s.boss ? 4 : 0; for (const q of this.world.snowmen) if (!q.gone && !q.dead && Math.hypot(q.x - s.x, q.z - s.z) < R) n++; if (n > bn) { bn = n; best = s; } } return best; }
@@ -395,7 +416,7 @@ export class Game {
     this.scale = dt / rdt; this.time += dt; this.home.x += (this.view * this.side - this.home.x) * (1 - Math.exp(-9 * rdt)); this.updatePlayer(rdt, dt);
     const n = Math.max(1, Math.ceil(dt / this.maxStep)), h = dt / n; for (let i = 0; i < n; i++) this.world.step(h); this.world.endFrame(dt);
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; if ((t.t -= dt) <= 0) { this.timers.splice(i, 1); t.fn(); } }
-    if (this.well) this.stepWell(dt); this.updateSnowmen(dt); this.updateProps(dt); if (this.boss) this.updateBoss(dt); this.updateLob(dt); this.updateBalls();
+    if (this.well) this.stepWell(dt); this.updateSnowmen(dt); this.updateProps(dt); this.updateBall(dt); if (this.boss) this.updateBoss(dt); this.updateLob(dt); this.updateBalls();
     for (const b of this.world.active) if (b.type === T.BOULDER && b.on && ((b.once && b.hits) || (b.roll && b.z > 2.2) || b.age > b.life - 0.03)) { b.on = false; this.world.shatter({ x: b.x, y: b.y, z: b.z, r: b.r, mat: 0, vx: b.vx * 0.2, vy: 2, vz: b.vz * 0.2, burst: 4, chain: b.chain, gen: 1 }); this.emit({ t: 'break', x: b.x, y: b.y, z: b.z, r: b.r, mat: 0, dx: 0, dy: 0, dz: 0, p: 0.5, gen: 1, fall: true }); }
     if (this.combo > 0 && this.state === 'play') { this.comboT -= dt; if (this.comboT <= 0) { this.emit({ t: 'comboEnd', n: this.combo }); this.combo = 0; } }
     for (const [k, c] of this.chains) if ((c.t -= dt) <= 0) { this.chains.delete(k); if (c.n >= 3) this.pay(c.n * 2, c.x, c.y, c.z); }
@@ -407,7 +428,7 @@ export class Game {
 
   updateSnowmen(dt) {
     for (const s of this.world.snowmen) {
-      if (s.gone) continue; s.flinch = Math.max(0, s.flinch - dt * 4); if (s.pendCd > 0) s.pendCd -= dt; for (const o of s.balls) if (o.flash > 0) o.flash = Math.max(0, o.flash - dt * 9);
+      if (s.gone) continue; s.flinch = Math.max(0, s.flinch - dt * 4); for (const o of s.balls) if (o.flash > 0) o.flash = Math.max(0, o.flash - dt * 9);
       if (s.boss) continue; const W = this.halfW + 1.2;
       if (s.doom > 0) { s.doom -= dt; if (s.doom <= 0) { const c = s.lastCtx || {}; s.balls.forEach((o, i) => { if (!o.on) return; o.on = false; this.world.shatter({ x: o.x, y: o.y, z: o.z, r: o.r, mat: s.mat, q: o.q, vx: (c.dx || 0) * 2, vy: 0.5, vz: (c.dz || 0) * 2, burst: 2.6, chain: c.chain, gen: c.gen, pow: 0.7 }); this.emit({ t: 'break', x: o.x, y: o.y, z: o.z, r: o.r, mat: s.mat, dx: 0, dy: 0, dz: 0, p: 0.45, gen: 1, fall: true }); this.dropGear(s, i, { dx: 0, dz: 0, speed: 2 }); }); s.gone = true; continue; } }
       else if (Math.hypot(s.tx, s.tz) > (s.mat === 1 ? 0.8 : 0.66) && !s.dead) { this.topple(s); continue; }

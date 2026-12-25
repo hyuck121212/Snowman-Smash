@@ -76,14 +76,14 @@ export const STAGES = [
     ], props: ['tree', 'tree'],
   },
   {
-    id: 1, name: '크리스마스 마켓', sub: '매달린 대형 오너먼트를 날려 보세요', hp: 1.35, coin: 1.45, friction: 1, gravity: 1, par: 55, comboGoal: 25, lob: 7.5,
+    id: 1, name: '크리스마스 마켓', sub: '빨간 공이 내려오면 힘껏 치세요', hp: 1.35, coin: 1.45, friction: 1, gravity: 1, par: 55, comboGoal: 25, lob: 7.5,
     waves: [
       { f: 'rows', mix: { normal: 6 } },
       { f: 'pins', mix: { normal: 6, bomb: 2, kid: 2 } },
       { f: 'circle', mix: { tall: 2, normal: 5, kid: 3 }, gift: 1 },
       { f: 'rows', mix: { tall: 3, normal: 4, bomb: 2 } },
       { boss: boss('마켓 터줏대감', 880, 120, 0, 2.7, 'santa', { throwEvery: 5, minions: 'bomb' }) },
-    ], props: ['wrecker'],
+    ], props: [],
   },
   {
     id: 2, name: '얼어붙은 호수', sub: '얼음 위에선 뭐든 끝까지 미끄러져요', hp: 1.9, coin: 2.1, friction: 0.1, gravity: 1, par: 65, comboGoal: 30, lob: 7,
@@ -122,7 +122,7 @@ export const STAGES = [
       { f: 'pins', mix: { ice: 6, bomb: 6, gift: 2 } },
       { f: 'rows', mix: { tall: 8, ice: 5, gift: 2 } },
       { boss: boss('오로라 수호자', 9500, 1200, 1, 3.3, 'crown', { throwEvery: 3.4, minions: 'gift' }) },
-    ], props: ['tnt', 'tnt', 'wrecker'],
+    ], props: ['tnt', 'tnt'],
   },
 ];
 

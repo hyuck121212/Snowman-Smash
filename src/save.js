@@ -1,5 +1,5 @@
 const KEY = 'snowman-smash-v1';
-export const freshSave = () => ({ v: 1, coins: 0, owned: { kick: true }, levels: {}, perks: {}, stars: {}, best: {}, hidden: {}, cleared: -1, rush: [], kills: {}, totalKills: 0, bestChain: 0, bestCombo: 0, plays: 0, tut: 0, story: 0, guardTut: 0, weapon: 'kick', set: { sfx: 0.9, music: 0.55, shake: 1, vibrate: true, quality: 'auto' } });
+export const freshSave = () => ({ v: 1, coins: 0, owned: { kick: true }, levels: {}, perks: {}, stars: {}, best: {}, hidden: {}, cleared: -1, rush: [], kills: {}, totalKills: 0, bestChain: 0, bestCombo: 0, plays: 0, tut: 0, story: 0, guardTut: 0, ballTut: 0, weapon: 'kick', set: { sfx: 0.9, music: 0.55, shake: 1, vibrate: true, quality: 'auto' } });
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export function loadSave(store = globalThis.localStorage) {
   const f = freshSave(); let d; try { d = JSON.parse(store.getItem(KEY)); } catch { return f; } if (!d || typeof d !== 'object') return f;
